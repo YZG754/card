@@ -1,4 +1,11 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>body{margin:0}</style>
 <title>星轨天门</title>
 <meta name="claude:search" content="星轨天门是一款原创的单人卡牌对战游戏。把星体牌放上旋转的五芒星盘，放得越远蓄能越强；可以撞碎敌星、融合己星，凑齐三星连珠全部引爆。含三章故事模式、命星技能和可跳过的新手教程。深空星盘画面，带光影特效、音效和设置菜单。">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -84,13 +91,31 @@ ol{padding-left:20px;line-height:1.75;margin:0}
 .choice{display:block;width:100%;text-align:left;border-radius:16px;margin-top:10px;line-height:1.5}
 .choice b{font:400 20px var(--disp);color:var(--gold);margin-right:8px}
 .choice small{display:block;color:var(--mute)}
+body,canvas,.card{-webkit-touch-callout:none}
+@media (max-width:420px){.bar{gap:5px}.bar button{padding:7px 9px;font-size:13px}.hero{padding-right:10px;gap:7px}.hpbar{width:72px}#endBtn{font-size:16px}.row{flex-wrap:wrap}.box{padding:18px}}
+/* 手机横屏：头像和按钮放到四角，把高度让给星盘 */
+@media (orientation:landscape) and (max-height:560px){
+ #app{position:relative}
+ #app .bar{position:absolute;left:0;right:0;z-index:2;pointer-events:none;padding-block:6px}
+ #app .bar>*{pointer-events:auto}#app .bar>.sp{pointer-events:none}
+ #app .bar:first-child{top:0}#app .bar:last-of-type{bottom:0}
+ #hint{min-height:22px;font-size:12px;padding:0 190px}
+ #hint.coach{padding:0 150px}
+ #hand{height:calc(var(--cw)*1.6)}#hand .card{bottom:13px}
+ .hpbar{width:80px}.bar button{padding:7px 11px;font-size:13px}#endBtn{font-size:15px}
+ h1{font-size:44px}.col{flex-direction:row;flex-wrap:wrap;justify-content:center;margin-top:12px}.col button{width:160px}
+ .choice{margin-top:6px;padding:6px 14px}.talk p{min-height:3.4em}
+}
 </style>
 
+</head>
+<body>
 <canvas id="scene"></canvas>
 <div id="app">
   <div class="bar">
     <div class="hero" id="hero1" style="--c:var(--foe)"><div class="ava">蚀</div><div class="stats"><div class="hpnum"></div><div class="hpbar"><b></b><i></i></div><div class="pips"></div></div></div>
     <div class="sp"></div>
+    <button id="fsBtn">全屏</button>
     <button id="helpBtn" aria-label="规则">规则</button>
     <button id="setBtn" aria-label="设置">设置</button>
   </div>
@@ -120,9 +145,9 @@ const C={
  leech:{n:'噬月',c:2,t:'drain',v:3,d:'伤害并回复 3',col:'#c77dff'},
  aegis:{n:'月盾',c:1,t:'shield',v:4,d:'护盾 4',col:'#8fd8ff'},
  dew:{n:'甘霖',c:1,t:'heal',v:4,d:'回复 4',col:'#6dffb0'},
- warp:{n:'跃迁',c:1,t:'spell',d:'任一星体前进 1 格',col:'#5ff0d0'},
- retro:{n:'逆行',c:1,t:'spell',d:'任一星体后退 1 格',col:'#a99bff'},
- focus:{n:'聚能',c:1,t:'spell',d:'己方星体蓄能 +1',col:'#ffe27a'},
+ warp:{n:'跃迁',c:1,t:'spell',d:'星体前进 1 格',col:'#5ff0d0'},
+ retro:{n:'逆行',c:1,t:'spell',d:'星体后退 1 格',col:'#a99bff'},
+ focus:{n:'聚能',c:1,t:'spell',d:'己星蓄能 +1',col:'#ffe27a'},
  void:{n:'湮灭',c:2,t:'spell',d:'摧毁任一星体',col:'#ff4f8b'},
  steal:{n:'夺星',c:3,t:'spell',d:'敌方星体归你',col:'#ff8ce6'},
  venus:{n:'长庚',c:2,t:'twin',v:3,d:'伤害与护盾各 3',col:'#ffb3c7'},
@@ -139,6 +164,7 @@ const PERK={
 
 /* ───── 设置 ───── */
 const CFG={sfx:70,music:35,quality:2,speed:1,shake:1,flash:1,preview:1,level:1};
+if(matchMedia('(pointer:coarse)').matches)CFG.quality=1;
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('astral-cfg')||'{}'))}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem('astral-cfg',JSON.stringify(CFG))}catch(e){}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms/CFG.speed));
@@ -251,29 +277,57 @@ function aiChoose(s){
   return best.m;
 }
 
-/* ───── 声音 ───── */
-let AC,sfxG,musG;
+/* ───── 声音（全部实时合成） ───── */
+let AC,sfxG,musG,verb,out;
 function initAudio(){
-  if(AC){AC.resume();return}
-  try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
-  sfxG=AC.createGain();musG=AC.createGain();sfxG.connect(AC.destination);musG.connect(AC.destination);setVol();
-  const lp=AC.createBiquadFilter();lp.frequency.value=700;lp.connect(musG);
+  if(AC){if(AC.state!=='running')AC.resume();return}
+  try{
+    try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch(e){}
+    AC=new (window.AudioContext||window.webkitAudioContext)()
+  }catch(e){return}
+  out=AC.createDynamicsCompressor();out.threshold.value=-14;out.ratio.value=6;out.connect(AC.destination);
+  sfxG=AC.createGain();musG=AC.createGain();sfxG.connect(out);musG.connect(out);
+  // 混响：让声音有星空里的空旷感
+  verb=AC.createConvolver();const n=AC.sampleRate*1.8|0,ir=AC.createBuffer(2,n,AC.sampleRate);
+  for(let c=0;c<2;c++){const a=ir.getChannelData(c);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**3}
+  verb.buffer=ir;const wet=AC.createGain();wet.gain.value=.35;const send=AC.createGain();sfxG.connect(send);send.connect(verb);verb.connect(wet);wet.connect(out);
+  setVol();
+  const lp=AC.createBiquadFilter();lp.frequency.value=900;lp.connect(musG);
   [110,164.8,220.5,277.2].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();o.type=i%2?'sine':'triangle';o.frequency.value=f;g.gain.value=.05;l.frequency.value=.05+i*.023;lg.gain.value=.045;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(lp);o.start();l.start()});
+  // 随机的星光铃音
+  setInterval(()=>{if(AC.state!=='running'||!CFG.music)return;const f=[880,987.8,1174.7,1318.5,1760][Math.random()*5|0];tone(f,2.4,'sine',.05,null,0,musG)},2600);
 }
-function setVol(){if(!AC)return;sfxG.gain.value=CFG.sfx/100;musG.gain.value=CFG.music/100}
-function tone(f,dur=.2,type='sine',vol=.2,to,delay=0){if(!AC)return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(sfxG);o.start(t);o.stop(t+dur+.02)}
-function noise(dur=.4,vol=.3,f=900){if(!AC)return;const b=AC.createBuffer(1,AC.sampleRate*dur,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)**2;const s=AC.createBufferSource(),l=AC.createBiquadFilter(),g=AC.createGain();s.buffer=b;l.type='lowpass';l.frequency.value=f;g.gain.value=vol;s.connect(l);l.connect(g);g.connect(sfxG);s.start()}
+function setVol(){if(!AC)return;sfxG.gain.value=CFG.sfx/100*1.5;musG.gain.value=CFG.music/100}
+function tone(f,dur=.2,type='sine',vol=.2,to,delay=0,bus){if(!AC)return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(bus||sfxG);o.start(t);o.stop(t+dur+.02)}
+function noise(dur=.4,vol=.3,f=900,to,type='lowpass',delay=0){if(!AC)return;const t=AC.currentTime+delay,n=AC.sampleRate*dur|0,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**1.6;const s=AC.createBufferSource(),l=AC.createBiquadFilter(),g=AC.createGain();s.buffer=b;l.type=type;l.frequency.setValueAtTime(f,t);if(to)l.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.value=vol;s.connect(l);l.connect(g);g.connect(sfxG);s.start(t)}
+const seq=(fs,step,dur,type,vol)=>fs.forEach((f,i)=>tone(f,dur,type,vol,null,i*step));
 const SND={
- pick:()=>tone(660,.08,'triangle',.15,880),
- place:()=>{[523,784,1046].forEach((f,i)=>tone(f,.45,'sine',.14,null,i*.05))},
- cast:()=>{tone(300,.4,'sawtooth',.08,1200);tone(900,.35,'sine',.1,450,.08)},
- turn:()=>{noise(.5,.14,500);tone(98,.6,'triangle',.22,147)},
- shot:()=>tone(900,.35,'sawtooth',.07,120),
- boom:()=>{noise(.55,.55,1100);tone(120,.45,'sine',.4,35)},
- block:()=>{tone(1400,.25,'square',.06,700);tone(2100,.3,'sine',.08)},
- heal:()=>[659,831,988,1319].forEach((f,i)=>tone(f,.4,'sine',.11,null,i*.07)),
- win:()=>[523,659,784,1046,1319].forEach((f,i)=>tone(f,.8,'triangle',.18,null,i*.13)),
- lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.8,'triangle',.18,null,i*.2))
+ ui:()=>tone(520,.07,'triangle',.12,700),
+ hover:()=>tone(1500,.035,'sine',.04),
+ pick:()=>{tone(660,.09,'triangle',.18,990);noise(.08,.08,3000,6000,'bandpass')},
+ deny:()=>{tone(180,.14,'square',.09,120);tone(150,.16,'square',.08,100,.09)},
+ draw:(n=3)=>{for(let i=0;i<n;i++)noise(.09,.16,2200,5200,'bandpass',i*.08)},
+ place:()=>{seq([523,784,1046,1568],.05,.5,'sine',.14);tone(130,.25,'sine',.25,70)},
+ cast:()=>{tone(300,.4,'sawtooth',.09,1200);tone(900,.35,'sine',.12,450,.08);noise(.4,.12,800,5000,'bandpass')},
+ move:()=>{noise(.35,.25,500,3200,'bandpass');tone(400,.3,'sine',.12,800)},
+ charge:()=>{tone(220,.5,'sawtooth',.08,1760);seq([880,1320,1760],.08,.3,'sine',.1)},
+ steal:()=>{tone(1200,.45,'sine',.14,300);tone(300,.45,'triangle',.14,1200,.2)},
+ kill:()=>{tone(700,.6,'sawtooth',.14,40);noise(.6,.35,4000,80)},
+ fuse:()=>{tone(200,.45,'sine',.18,800);tone(303,.45,'sine',.14,802);seq([1046,1318,1568],.02,.7,'triangle',.1)},
+ clash:()=>{noise(.5,.6,6000,200);tone(90,.5,'sine',.5,30);[523,741,1109,1661].forEach(f=>tone(f,.5,'square',.035,f*.97))},
+ chain:()=>{seq([392,523,659,784,1046,1318],.09,.9,'triangle',.16);[262,392,523,659].forEach(f=>tone(f,1.6,'sawtooth',.045,null,.55));noise(1.2,.25,200,6000,'bandpass')},
+ turn:()=>{noise(.6,.2,300,1800,'bandpass');tone(98,.6,'triangle',.25,147);for(let i=0;i<5;i++)tone(1800,.03,'square',.03,null,i*.11)},
+ mine:()=>seq([659,988],.11,.45,'triangle',.18),
+ foe:()=>seq([311,233],.13,.45,'sawtooth',.08),
+ fire:()=>{tone(150,.7,'sine',.3,600);noise(.7,.22,300,5000,'bandpass');seq([784,1175,1568],.04,.5,'sine',.08)},
+ shot:()=>{tone(1100,.38,'sawtooth',.08,110);noise(.35,.18,3500,400,'bandpass')},
+ boom:(v=6)=>{const k=Math.min(1,v/18);noise(.4+k*.5,.4+k*.4,1400,60);tone(130-k*40,.4+k*.4,'sine',.4+k*.25,30)},
+ block:()=>{tone(1400,.3,'square',.07,700);tone(2100,.45,'sine',.1);tone(2793,.45,'sine',.06)},
+ shield:()=>{tone(330,.5,'triangle',.2,660);seq([1319,1976],.07,.7,'sine',.1)},
+ heal:()=>seq([659,831,988,1319],.07,.45,'sine',.14),
+ collapse:()=>{noise(1,.5,500,50);tone(60,1,'sawtooth',.2,35)},
+ win:()=>{seq([523,659,784,1046,1319],.13,.9,'triangle',.2);[523,659,784].forEach(f=>tone(f,2,'sine',.09,null,.7))},
+ lose:()=>seq([392,330,262,196],.22,.9,'triangle',.2)
 };
 
 /* ───── 程序化卡面插画 ───── */
@@ -312,11 +366,12 @@ const SIDE=[{c:'#2fe6c8',dark:'#06332f',ink:'#01211c',n:'我'},{c:'#ff3d5e',dark
 /* ───── 画布与布局 ───── */
 const sc=$('#scene'),sg=sc.getContext('2d'),fc=$('#fx'),fg=fc.getContext('2d');
 let W=0,H=0,DPR=1,G={cx:0,cy:0,rx:100,ry:60,tr:30},bgc,stars=[];
+const isWide=()=>matchMedia('(orientation:landscape) and (max-height:560px)').matches;
 function resize(){
   W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,[1,1.5,2][CFG.quality]);
   for(const c of [sc,fc]){c.width=W*DPR;c.height=H*DPR;c.style.width=W+'px';c.style.height=H+'px'}
   sg.setTransform(DPR,0,0,DPR,0,0);fg.setTransform(DPR,0,0,DPR,0,0);
-  const cw=Math.max(58,Math.min(122,(W-24)/4.3,H*.135));document.documentElement.style.setProperty('--cw',cw+'px');
+  const cw=isWide()?Math.max(52,Math.min(100,H*.2)):Math.max(56,Math.min(122,(W-24)/4.3,H*.135));document.documentElement.style.setProperty('--cw',cw+'px');
   geom();paintBg();layoutHand();
 }
 function geom(){
@@ -325,7 +380,9 @@ function geom(){
   let rx=Math.max(60,Math.min(r.width/2-tr-12,430));
   let ry=Math.max(34,Math.min(rx*.78,(r.height-tr*2.3)/1.81));
   rx=Math.min(rx,ry*2.3);
-  G={cx:r.left+r.width/2,cy:r.top+r.height/2-ry*.095,rx,ry,tr};
+  let cy=r.top+r.height/2-ry*.095;
+  if(isWide()){tr=Math.max(18,Math.min(36,r.height*.115));ry=Math.max(30,(r.height-tr*3.1)/1.81);rx=Math.min(r.width/2-tr-12,ry*2.4,430);cy=r.top+tr*2.1+ry*.81}
+  G={cx:r.left+r.width/2,cy,rx,ry,tr};
 }
 function paintBg(){
   bgc=document.createElement('canvas');bgc.width=W;bgc.height=H;const g=bgc.getContext('2d');
@@ -496,7 +553,7 @@ function syncHand(){
 function layoutHand(){
   if(typeof els==='undefined')return;
   const hand=S.p[0].hand,n=hand.length,cw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw'));
-  const gap=n>1?Math.min(cw*1.04,(Math.min(W,900)-cw-28)/(n-1)):0;
+  const gap=n>1?Math.min(cw*1.04,((isWide()?W-390:Math.min(W,900))-cw-28)/(n-1)):0;
   hand.forEach((card,i)=>{const el=els.get(card.id);if(!el||(drag&&drag.card===card&&drag.moved))return;
     const o=i-(n-1)/2,s=sel===card;
     el.style.transform=`translate(${o*gap}px,${s?-cw*.08:o*o*cw*.028}px) rotate(${s?0:o*3}deg) scale(${s?1.08:1})`;
@@ -507,7 +564,7 @@ function layoutHand(){
 }
 function legal(k){const t=targets(S,k);if(M.mode!=='tut')return t;const st=TUT[tstep];return st&&st.k===k&&t.includes(st.d)?[st.d]:[]}
 function refresh(){hud();syncHand();layoutHand();hint()}
-function select(card){sel=sel===card?null:card;inspect=null;if(sel)SND.pick();refresh()}
+function select(card){sel=sel===card?null:card;inspect=null;if(sel)S.p[0].e<C[card.k].c?SND.deny():SND.pick();refresh()}
 function bindCard(el,card){
   const face=()=>el.firstElementChild;
   el.addEventListener('pointerdown',e=>{if(e.button)return;initAudio();el.setPointerCapture(e.pointerId);drag={card,el,x:e.clientX,y:e.clientY,moved:false}});
@@ -515,15 +572,17 @@ function bindCard(el,card){
     if(drag&&drag.el===el){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(!drag.moved&&Math.hypot(dx,dy)>10){drag.moved=true;const r=el.getBoundingClientRect();drag.bx=r.left+r.width/2;drag.by=r.top+r.height/2;drag.x=e.clientX;drag.y=e.clientY;
         const m=new DOMMatrix(getComputedStyle(el).transform);drag.tx=m.m41;drag.ty=m.m42;el.classList.add('drag');el.style.zIndex=50;sel=card;SND.pick();layoutHand();hint()}
-      else if(drag.moved){hover=slotAt(e.clientX,e.clientY-20);el.style.transform=`translate(${drag.tx+e.clientX-drag.x}px,${drag.ty+e.clientY-drag.y}px) scale(${hover?.62:1.05})`;el.style.opacity=hover?.75:1}
+      else if(drag.moved){const lift=e.pointerType==='touch'?64:0;hover=slotAt(e.clientX,e.clientY-20-lift);el.style.transform=`translate(${drag.tx+e.clientX-drag.x}px,${drag.ty+e.clientY-drag.y-lift}px) scale(${hover?.62:1.05})`;el.style.opacity=hover?.75:1}
       return}
     if(e.pointerType==='mouse'){const r=el.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height,f=face();f.style.setProperty('--ry',(u-.5)*22+'deg');f.style.setProperty('--rx',(.5-v)*18+'deg');f.style.setProperty('--gx',(1-u)*100+'%')}
   });
+  el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!drag)SND.hover()});
   el.addEventListener('pointerleave',()=>{const f=face();f.style.setProperty('--ry','0deg');f.style.setProperty('--rx','0deg');f.style.setProperty('--gx','100%')});
   const up=(e,cancel)=>{if(!drag||drag.el!==el)return;const d=drag;drag=null;hover=null;el.classList.remove('drag');el.style.opacity=1;
     if(!d.moved){if(!cancel)select(card);return}
-    const s=cancel?null:slotAt(e.clientX,e.clientY-20);
+    const s=cancel?null:slotAt(e.clientX,e.clientY-20-(e.pointerType==='touch'?64:0));
     if(s&&tryPlay(card,s))return;
+    if(s)SND.deny();
     sel=null;refresh()};
   el.addEventListener('pointerup',e=>up(e,false));el.addEventListener('pointercancel',e=>up(e,true));
   el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();select(card)}});
@@ -531,32 +590,32 @@ function bindCard(el,card){
 function slotAt(x,y){let best=null,bd=G.tr*1.7;for(let d=1;d<=4;d++){const p=pos(d),dist=Math.hypot(x-p.x,y-(p.y-G.tr*.15));if(dist<bd){bd=dist;best=d}}return best}
 $('#board').addEventListener('pointerdown',e=>{initAudio();const d=slotAt(e.clientX,e.clientY);if(sel&&d&&tryPlay(sel,d))return;sel=null;inspect=d&&S.w[d]?d:null;refresh()});
 addEventListener('pointermove',e=>{mx=e.clientX/W-.5;my=e.clientY/H-.5;if(!drag){hover=sel?slotAt(e.clientX,e.clientY):null}});
-addEventListener('contextmenu',e=>{e.preventDefault();sel=null;refresh()});
+addEventListener('contextmenu',e=>{e.preventDefault();if(e.pointerType==='touch'||drag||matchMedia('(pointer:coarse)').matches)return;sel=null;refresh()});
 
 /* ───── 事件演出 ───── */
 async function animate(ev,g){
   for(const e of ev){
     if(g!==gen)return;
     if(e.t==='place'){const x=e.x,p=pos(e.d),col=x.o?'#ff6485':'#5ff0d0';const v={...x,d:e.d,s:0,a:1};V.set(x.uid,v);SND.place();pillar(p.x,p.y,col);ringFx(p.x,p.y,col,G.tr*2.4);burst(p.x,p.y,col,34,5);tween(v,'s',1,420,back);await wait(380)}
-    else if(e.t==='fuse'){const v=V.get(e.x.uid),p=pos(e.d);SND.cast();await missile(heroPos(e.x.o),p,SIDE[e.x.o].c,6);v.v=e.x.v;v.k=e.x.k;SND.place();pillar(p.x,p.y,'#ffe27a');burst(p.x,p.y,'#ffe27a',50,6);floatText(p.x,p.y-G.tr*1.6,'融合！','#ffe27a',30);v.s=1.6;await tween(v,'s',1,420,back)}
-    else if(e.t==='clash'){const old=V.get(e.old),p=pos(e.d);SND.shot();await missile(heroPos(e.o),p,C[e.k].col,10);SND.boom();SND.block();burst(p.x,p.y,'#ffb020',80,9);ringFx(p.x,p.y,'#fff',G.tr*3.2,600,10);doShake(14);doFlash('#ffb020',.2);floatText(p.x,p.y-G.tr*1.6,'对撞！','#ffb020',34);
+    else if(e.t==='fuse'){const v=V.get(e.x.uid),p=pos(e.d);SND.shot();await missile(heroPos(e.x.o),p,SIDE[e.x.o].c,6);SND.fuse();v.v=e.x.v;v.k=e.x.k;SND.place();pillar(p.x,p.y,'#ffe27a');burst(p.x,p.y,'#ffe27a',50,6);floatText(p.x,p.y-G.tr*1.6,'融合！','#ffe27a',30);v.s=1.6;await tween(v,'s',1,420,back)}
+    else if(e.t==='clash'){const old=V.get(e.old),p=pos(e.d);SND.shot();await missile(heroPos(e.o),p,C[e.k].col,10);SND.clash();burst(p.x,p.y,'#ffb020',80,9);ringFx(p.x,p.y,'#fff',G.tr*3.2,600,10);doShake(14);doFlash('#ffb020',.2);floatText(p.x,p.y-G.tr*1.6,'对撞！','#ffb020',34);
       const l=e.left;if(l&&l.uid===e.old){old.v=l.v;old.s=.6;await tween(old,'s',1,420,back)}else{await tween(old,'s',0,180);V.delete(e.old);if(l){const v={...l,d:e.d,s:0,a:1};V.set(l.uid,v);await tween(v,'s',1,380,back)}}}
-    else if(e.t==='chain'){const col=SIDE[e.o].c,pts=e.uids.map(u=>pos(V.get(u).d));SND.win();banner('三星连珠',col);for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];bolt(a,b,col);ringFx(a.x,a.y,col,G.tr*3,800,8);burst(a.x,a.y,col,30,6)}doShake(10);doFlash(col,.25);await wait(650);for(let i=0;i<pts.length;i++)bolt(pts[i],pts[(i+1)%pts.length],'#ffe27a');await wait(300)}
+    else if(e.t==='chain'){const col=SIDE[e.o].c,pts=e.uids.map(u=>pos(V.get(u).d));SND.chain();banner('三星连珠',col);for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];bolt(a,b,col);ringFx(a.x,a.y,col,G.tr*3,800,8);burst(a.x,a.y,col,30,6)}doShake(10);doFlash(col,.25);await wait(650);for(let i=0;i<pts.length;i++)bolt(pts[i],pts[(i+1)%pts.length],'#ffe27a');await wait(300)}
     else if(e.t==='cast'){const v=V.get(e.uid),p=pos(v.d),c=C[e.k],from=heroPos(S.turn);SND.cast();floatText(G.cx,G.cy,c.n,c.col,40);bolt(from,p,c.col);ringFx(p.x,p.y,c.col,G.tr*2.6);burst(p.x,p.y,c.col,30,5);doShake(5);await wait(420)}
-    else if(e.t==='move'){const v=V.get(e.uid);await tween(v,'d',e.d,450)}
-    else if(e.t==='charge'){const v=V.get(e.uid);v.ch=e.ch;const p=pos(v.d);burst(p.x,p.y,'#ffe27a',40,6,8,-.05);v.s=1.45;await tween(v,'s',1,350,back)}
-    else if(e.t==='steal'){const v=V.get(e.uid),p=pos(v.d);await tween(v,'s',.3,200);v.o=e.o;burst(p.x,p.y,'#ff8ce6',40,5);await tween(v,'s',1,300,back)}
-    else if(e.t==='kill'){const v=V.get(e.uid),p=pos(v.d);SND.boom();await tween(v,'s',1.4,120);burst(p.x,p.y,'#ff4f8b',70,8);ringFx(p.x,p.y,'#ff4f8b',G.tr*3);doShake(12);await tween(v,'s',0,200);V.delete(e.uid)}
+    else if(e.t==='move'){const v=V.get(e.uid);SND.move();await tween(v,'d',e.d,450)}
+    else if(e.t==='charge'){const v=V.get(e.uid);SND.charge();v.ch=e.ch;const p=pos(v.d);burst(p.x,p.y,'#ffe27a',40,6,8,-.05);v.s=1.45;await tween(v,'s',1,350,back)}
+    else if(e.t==='steal'){const v=V.get(e.uid),p=pos(v.d);SND.steal();await tween(v,'s',.3,200);v.o=e.o;burst(p.x,p.y,'#ff8ce6',40,5);await tween(v,'s',1,300,back)}
+    else if(e.t==='kill'){const v=V.get(e.uid),p=pos(v.d);SND.kill();await tween(v,'s',1.4,120);burst(p.x,p.y,'#ff4f8b',70,8);ringFx(p.x,p.y,'#ff4f8b',G.tr*3);doShake(12);await tween(v,'s',0,200);V.delete(e.uid)}
     else if(e.t==='rotate'){SND.turn();const moves=[tween(spinO,'v',spinO.v+1,700)];for(const v of V.values()){v.ch=Math.min(4,v.ch+1);moves.push(tween(v,'d',v.d-1,700))}await Promise.all(moves)}
     else if(e.t==='fire'){await showFire(e)}
     else if(e.t==='sync'){shown=e.after;hud()}
-    else if(e.t==='collapse'){const h=heroPos(e.i);floatText(G.cx,G.cy,'天穹崩坠','#ff6485',36);burst(h.x,h.y,'#ff6485',30);floatText(h.x+40,h.y,'−'+e.n,'#ff6485');shown=e.after;hud();doShake(8);SND.boom();await wait(500)}
+    else if(e.t==='collapse'){const h=heroPos(e.i);floatText(G.cx,G.cy,'天穹崩坠','#ff6485',36);burst(h.x,h.y,'#ff6485',30);floatText(h.x+40,h.y,'−'+e.n,'#ff6485');shown=e.after;hud();doShake(8);SND.collapse();await wait(500)}
   }
 }
 async function showFire(e){
   const x=e.x,c=C[x.k],v=V.get(x.uid),gp=pos(0),mine=heroPos(x.o),foe=heroPos(1-x.o);
   if(v){if(v.d>.05)await tween(v,'d',0,300);await tween(v,'s',1.6,260,back)}
-  pillar(gp.x,gp.y,c.col,H*.6,800);ringFx(gp.x,gp.y,c.col,G.tr*4,700,9);burst(gp.x,gp.y,c.col,60,8);doFlash(c.col,.16);
+  SND.fire();pillar(gp.x,gp.y,c.col,H*.6,800);ringFx(gp.x,gp.y,c.col,G.tr*4,700,9);burst(gp.x,gp.y,c.col,60,8);doFlash(c.col,.16);
   floatText(gp.x,gp.y-G.tr*1.6,`${c.n} ×${MULT[Math.max(1,x.ch)-1]}`,'#ffe6a8',24);
   if(v){await tween(v,'s',0,180);V.delete(x.uid)}
   const attack=ATK.includes(c.t),to=attack?foe:mine;
@@ -564,10 +623,10 @@ async function showFire(e){
   if(attack){
     burst(to.x,to.y,c.col,40+e.v*4,4+e.v*.35,11);ringFx(to.x,to.y,c.col,70+e.v*6);
     if(e.blocked){SND.block();ringFx(to.x,to.y,'#8fd8ff',60,500,10);floatText(to.x+80,to.y+(x.o?-44:30),`格挡 ${e.blocked}`,'#8fd8ff',20)}
-    if(e.v>e.blocked){SND.boom();floatText(to.x+64,to.y,`−${e.v-e.blocked}`,'#ff6485',Math.min(54,28+e.v));doShake(6+e.v);if(e.v>=10)doFlash('#fff',.3)}
+    if(e.v>e.blocked){SND.boom(e.v);floatText(to.x+64,to.y,`−${e.v-e.blocked}`,'#ff6485',Math.min(54,28+e.v));doShake(6+e.v);if(e.v>=10)doFlash('#fff',.3)}
     if(c.t==='twin'){await missile(foe,mine,'#8fd8ff',3);floatText(mine.x+64,mine.y,'盾 +'+e.v,'#8fd8ff')}
     if(c.t==='drain'){await missile(foe,mine,'#6dffb0',3);floatText(mine.x+64,mine.y,'+'+e.v,'#6dffb0')}
-  }else{SND.heal();burst(to.x,to.y,c.col,45,4,9,-.06);ringFx(to.x,to.y,c.col,80);floatText(to.x+64,to.y,(c.t==='shield'?'盾 +':'+')+e.v,c.col)}
+  }else{c.t==='shield'?SND.shield():SND.heal();burst(to.x,to.y,c.col,45,4,9,-.06);ringFx(to.x,to.y,c.col,80);floatText(to.x+64,to.y,(c.t==='shield'?'盾 +':'+')+e.v,c.col)}
   shown=e.after;hud();await wait(380);
 }
 async function banner(text,col){const b=$('#banner');b.textContent=text;b.style.color=col;
@@ -592,7 +651,7 @@ async function end(){
   const g=gen;busy=true;sel=null;inspect=null;history_=[];refresh();
   let ev=[];endTurn(S,ev);refresh();await animate(ev,g);if(g!==gen)return;
   if(S.win!==null)return finish();
-  refresh();await banner('对手回合','#ff6485');
+  refresh();SND.foe();await banner('对手回合','#ff6485');
   const script=M.mode==='tut'?(TUT[tstep].foe||[]).slice():null;
   for(let n=0;n<6&&g===gen&&S.win===null;n++){
     await wait(280);if(g!==gen)return;let m;
@@ -605,7 +664,7 @@ async function end(){
   ev=[];endTurn(S,ev);await animate(ev,g);if(g!==gen)return;
   if(S.win!==null)return finish();
   if(M.mode==='tut'){S.p[0].e=5;tstep++}
-  refresh();await banner('你的回合','#5ff0d0');if(g!==gen)return;busy=false;refresh();
+  refresh();SND.mine();SND.draw();await banner('你的回合','#5ff0d0');if(g!==gen)return;busy=false;refresh();
 }
 $('#endBtn').onclick=end;$('#undoBtn').onclick=undo;
 
@@ -676,10 +735,10 @@ const TUT=[
 function goTitle(){gen++;started=false;M={mode:'free'};$('#overlays').innerHTML='';P.length=0;FX.length=0;tweens.length=0;V.clear();S=newState();S.p[0].hand=[];shown=snap(S);busy=true;sel=inspect=drag=null;history_=[];els.forEach(e=>e.remove());els.clear();$('#banner').getAnimations().forEach(a=>a.cancel());heroes();hud();$('#hint').classList.remove('coach');hint('');titleScreen()}
 function titleScreen(){
   const o=overlay(`<h1>星轨天门</h1><p>把星辰放上轨道。放得越远，落下时越重。</p>
-  <div class="col"><button class="primary" data-a="story">故事模式</button><button data-a="free">自由对局</button><button data-a="tut">新手教程${PROG.tut?'':'（推荐）'}</button><button data-a="world">世界观</button><button data-a="help">玩法</button><button data-a="set">设置</button></div>`,'title');
+  <div class="col"><button class="primary" data-a="story">故事模式</button><button data-a="free">自由对局</button><button data-a="tut">新手教程${PROG.tut?'':'（推荐）'}</button><button data-a="world">世界观</button><button data-a="help">玩法</button><button data-a="set">设置</button><button data-a="fs">全屏</button></div>`,'title');
   o.addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;initAudio();SND.pick();
     if(a==='story')offerTut(chapters);if(a==='free')offerTut(()=>pickPerk(perk=>start({mode:'free',perk})));
-    if(a==='tut')start({mode:'tut'});if(a==='world')modal('世界观',WORLD);if(a==='help')openHelp();if(a==='set')openSettings()});
+    if(a==='tut')start({mode:'tut'});if(a==='world')modal('世界观',WORLD);if(a==='help')openHelp();if(a==='set')openSettings();if(a==='fs')toggleFs()});
 }
 function modal(title,body){const o=overlay(`<h2>${title}</h2>${body}<div class="acts"><button class="primary">关闭</button></div>`,'help');o.addEventListener('click',e=>{if(e.target===o||e.target.closest('button'))o.remove()})}
 function offerTut(go){
@@ -710,7 +769,7 @@ async function start(cfg){
   if(M.mode==='tut'){S.nodraw=true;S.p[0].hand=['meteor','comet','comet','meteor','aegis'].map(k=>({id:UID++,k}));S.p[1].hand=[];S.p[0].e=S.p[0].max=5;S.p[1].hp=16}
   shown=snap(S);V.clear();history_=[];sel=inspect=drag=null;busy=true;
   els.forEach(e=>e.remove());els.clear();heroes();refresh();
-  await banner(ch?ch.t:M.mode==='tut'?'新手教程':'星轨启动','#f4cf7a');if(g!==gen)return;busy=false;refresh();
+  SND.draw(5);await banner(ch?ch.t:M.mode==='tut'?'新手教程':'星轨启动','#f4cf7a');if(g!==gen)return;busy=false;refresh();
 }
 function finish(){
   busy=true;refresh();const w=S.win===0,draw_=S.win===2;w?SND.win():SND.lose();
@@ -739,7 +798,28 @@ addEventListener('keydown',e=>{
   if(k===' '){e.preventDefault();end()}if(k==='z')undo();
 });
 addEventListener('resize',resize);
+for(const t of ['pointerdown','touchend','keydown'])document.addEventListener(t,initAudio,{capture:true,passive:true});
+document.addEventListener('click',e=>{initAudio();if(e.target.closest('button'))SND.ui()},true);
+window.visualViewport&&visualViewport.addEventListener('resize',resize);
+/* ───── 全屏 ───── */
+const fsNow=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fsFail(){modal('无法全屏','<p>当前的浏览器或 App 不允许网页全屏，iPhone 上比较常见。</p><p>可以把手机横过来玩，或换电脑、安卓浏览器打开。</p>')}
+function toggleFs(){
+  const el=document.documentElement;
+  try{
+    if(fsNow()){const r=(document.exitFullscreen||document.webkitExitFullscreen).call(document);r&&r.catch(()=>{});return}
+    const req=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(!req)return fsFail();
+    const r=req.call(el,{navigationUI:'hide'});r&&r.catch(fsFail);
+  }catch(e){fsFail()}
+}
+function fsSync(){$('#fsBtn').textContent=fsNow()?'退出全屏':'全屏';setTimeout(resize,80)}
+document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
+$('#fsBtn').onclick=()=>{initAudio();toggleFs()};
+document.addEventListener('touchend',()=>{if(AC&&AC.state!=='running')AC.resume()},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(AC)document.hidden?AC.suspend():AC.resume()});
 resize();refresh();titleScreen();requestAnimationFrame(frame);
 </script>
 
-</body></html>
+</body>
+</html>
