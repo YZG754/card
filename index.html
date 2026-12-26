@@ -14,7 +14,8 @@
 /* 布局：上=对手，中=星盘(canvas)，下=手牌。单一深空主题 */
 :root{--bg:#060918;--panel:rgba(16,22,48,.78);--line:rgba(244,207,122,.28);--fg:#eef0ff;--mute:#9aa3c8;--gold:#f4cf7a;--me:#2fe6c8;--foe:#ff3d5e;--cw:96px;
 --disp:"ZCOOL XiaoWei","Noto Serif SC",serif;--body:"Noto Sans SC",system-ui,sans-serif;color-scheme:dark}
-html,body{height:100%;overflow:hidden}
+html,body{height:100%;overflow:hidden;overflow:clip}
+body{position:fixed;inset:0;margin:0}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 canvas{position:fixed;left:0;top:0;display:block}
 #scene{z-index:0}#fx{z-index:30;pointer-events:none}
@@ -40,7 +41,7 @@ button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:2px solid var(--me);outline-offset:2px}
 .primary{background:linear-gradient(135deg,#ffe6a8,#d99a3c);color:#2a1800;font-weight:700;border:0}
 #board{flex:1;min-height:0;position:relative;touch-action:none}
-#hint{text-align:center;min-height:40px;font-size:13px;line-height:1.45;color:var(--mute);padding:0 16px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#hint{text-align:center;height:44px;flex:none;font-size:13px;line-height:1.45;color:var(--mute);padding:0 16px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #hint em{font-style:normal;color:var(--gold)}
 #hand{position:relative;height:calc(var(--cw)*1.62);flex:none}
 .card{position:absolute;left:50%;bottom:6px;width:var(--cw);height:calc(var(--cw)*1.45);margin-left:calc(var(--cw)/-2);transform-origin:50% 90%;transition:transform .38s cubic-bezier(.2,1.25,.35,1),filter .2s,opacity .3s;cursor:grab;touch-action:none}
@@ -80,7 +81,7 @@ ol{padding-left:20px;line-height:1.75;margin:0}
 @media (prefers-reduced-motion:reduce){.card,.face{transition:none}#endBtn.pulse{animation:none}}
 .card.tut .face{box-shadow:0 0 0 3px #ffe6a8,0 0 34px 8px #f4cf7a;animation:tut 1.1s infinite}
 @keyframes tut{50%{filter:brightness(1.4)}}
-#hint.coach{pointer-events:auto;padding-block:4px}
+#hint.coach{pointer-events:auto;padding-block:4px;height:auto;min-height:44px}
 .coachbox{display:flex;align-items:center;gap:10px;width:min(560px,100%);box-sizing:border-box;background:linear-gradient(#1b2350f5,#0d1230f5);border:1px solid var(--gold);border-radius:16px;padding:8px 12px;text-align:left;color:var(--fg);box-shadow:0 0 24px #f4cf7a44}
 .coachbox span{flex:1;min-width:0}
 .coachbox button{padding:5px 11px;font-size:12px;white-space:nowrap}
@@ -99,7 +100,7 @@ body,canvas,.card{-webkit-touch-callout:none}
  #app .bar{position:absolute;left:0;right:0;z-index:2;pointer-events:none;padding-block:6px}
  #app .bar>*{pointer-events:auto}#app .bar>.sp{pointer-events:none}
  #app .bar:first-child{top:0}#app .bar:last-of-type{bottom:0}
- #hint{min-height:22px;font-size:12px;padding:0 190px}
+ #hint{height:30px;font-size:12px;padding:0 190px}
  #hint.coach{padding:0 150px}
  #hand{height:calc(var(--cw)*1.6)}#hand .card{bottom:13px}
  .hpbar{width:80px}.bar button{padding:7px 11px;font-size:13px}#endBtn{font-size:15px}
@@ -474,7 +475,7 @@ function drawScene(){
     g.strokeStyle=SIDE[o].c;g.globalAlpha=.55+.25*Math.sin(T*5);g.lineWidth=3;g.setLineDash([10,7]);g.lineDashOffset=-T*30;g.stroke();g.setLineDash([]);g.globalAlpha=1}
   // 星体（由远及近）。我方：青色圆形；敌方：红色六角
   const shape=(o,x,y,r)=>{g.beginPath();if(!o)g.arc(x,y,r,0,7);else{for(let i=0;i<6;i++){const a=i*Math.PI/3-Math.PI/2,q=r*1.12;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath()}};
-  const pill=(txt,x,y,size,bg,fgc)=>{g.font=`700 ${size}px "Noto Sans SC",sans-serif`;const w=g.measureText(txt).width+14,h=size*1.45;g.fillStyle=bg;g.beginPath();g.roundRect?g.roundRect(x-w/2,y-h/2,w,h,h/2):g.rect(x-w/2,y-h/2,w,h);g.fill();g.fillStyle=fgc;g.fillText(txt,x,y+1)};
+  const pill=(txt,x,y,size,bg,fgc)=>{g.font=`700 ${size}px "Noto Sans SC",sans-serif`;const w=g.measureText(txt).width+14,h=size*1.45;x=Math.max(w/2+4,Math.min(W-w/2-4,x));g.fillStyle=bg;g.beginPath();g.roundRect?g.roundRect(x-w/2,y-h/2,w,h,h/2):g.rect(x-w/2,y-h/2,w,h);g.fill();g.fillStyle=fgc;g.fillText(txt,x,y+1)};
   [...V.values()].map(v=>({v,p:pos(v.d)})).sort((a,b)=>a.p.y-b.p.y).forEach(({v,p})=>{
     const r=tr*p.s*v.s;if(r<1)return;const sd=SIDE[v.o],bob=Math.sin(T*2+v.uid)*r*.07,x=p.x,y=p.y-r*.35+bob;
     const d=Math.round(v.d),on=tg.includes(d)&&S.w[d]&&S.w[d].uid===v.uid;
@@ -495,7 +496,7 @@ function drawScene(){
     let txt,bg='#ffe6a8';
     if(!x){txt=own>=2?'连珠！':valueOf(S,me,c.v,cur.k,d)+' '+un}
     else if(x.o===me){txt='融合 '+valueOf(S,me,x.v+c.v,cur.k,x.ch+d)+' '+un;if(own>=3)txt='连珠！'}
-    else{bg='#ffb020';txt=c.v>x.v?(own>=2?'撞碎+连珠！':'撞碎，剩 '+(c.v-x.v)):c.v<x.v?'削到 '+(x.v-c.v):'同归于尽'}
+    else{bg='#ffb020';txt=c.v>x.v?(own>=2?'撞碎+连珠！':'撞碎，剩 '+valueOf(S,me,c.v-x.v,cur.k,d)+' '+un):c.v<x.v?'敌剩 '+valueOf(S,x.o,x.v-c.v,x.k,x.ch+d)+' '+UNIT[C[x.k].t]:'同归于尽'}
     if(CFG.preview||x)pill(txt,p.x,p.y-r*(x?2.5:.45),Math.max(13,r*.48),bg,'#2a1800');
   }
   g.textBaseline='alphabetic';
@@ -534,7 +535,7 @@ function hint(h){
     const cur=drag?drag.card:sel;
     if(S.turn===1)h='对手正在推演星象…';
     else if(busy)h='';
-    else if(cur){const c=C[cur.k];h=c.c>S.p[0].e?`<span><em>${c.n}</em> 需要 ${c.c} 点星能，现在不够</span>`:!targets(S,cur.k).length?`<span><em>${c.n}</em>：${c.d}。现在没有可选目标</span>`:`<span><em>${c.n}</em>：${c.d}。${c.t==='spell'?'点发光的星体':'空位放置，叠己方是融合，撞敌方会相减'}</span>`}
+    else if(cur){const c=C[cur.k];h=c.c>S.p[0].e?`<span><em>${c.n}</em> 需要 ${c.c} 点星能，现在不够</span>`:!targets(S,cur.k).length?`<span><em>${c.n}</em>：${c.d}。现在没有可选目标</span>`:`<span><em>${c.n}</em>：${c.d}。${c.t==='spell'?'点发光的星体':'空位放置，叠己方融合，撞敌方按基础数值相减'}</span>`}
     else if(inspect&&S.w[inspect]){const x=S.w[inspect];h=`<span>${x.o?'敌方':'我方'}<em>${C[x.k].n}</em>：基础数值 ${x.v}，蓄能 ${x.ch}，还有 ${inspect} 次转动到天门</span>`}
     else h=$('#endBtn').classList.contains('pulse')?'没有能出的牌了，点 <em>转动星轨</em>':'点一张牌，或直接拖到星盘上';
   }
@@ -616,7 +617,7 @@ async function showFire(e){
   const x=e.x,c=C[x.k],v=V.get(x.uid),gp=pos(0),mine=heroPos(x.o),foe=heroPos(1-x.o);
   if(v){if(v.d>.05)await tween(v,'d',0,300);await tween(v,'s',1.6,260,back)}
   SND.fire();pillar(gp.x,gp.y,c.col,H*.6,800);ringFx(gp.x,gp.y,c.col,G.tr*4,700,9);burst(gp.x,gp.y,c.col,60,8);doFlash(c.col,.16);
-  floatText(gp.x,gp.y-G.tr*1.6,`${c.n} ×${MULT[Math.max(1,x.ch)-1]}`,'#ffe6a8',24);
+  floatText(gp.x,gp.y-G.tr*1.6,`${c.n} ×${MULT[Math.max(1,Math.min(4,x.ch))-1]}`,'#ffe6a8',24);
   if(v){await tween(v,'s',0,180);V.delete(x.uid)}
   const attack=ATK.includes(c.t),to=attack?foe:mine;
   SND.shot();await missile(gp,to,c.col,e.v);
@@ -813,6 +814,7 @@ function toggleFs(){
     const r=req.call(el,{navigationUI:'hide'});r&&r.catch(fsFail);
   }catch(e){fsFail()}
 }
+addEventListener('scroll',()=>{if(scrollX||scrollY)scrollTo(0,0)},{passive:true});
 function fsSync(){$('#fsBtn').textContent=fsNow()?'退出全屏':'全屏';setTimeout(resize,80)}
 document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
 $('#fsBtn').onclick=()=>{initAudio();toggleFs()};
